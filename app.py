@@ -3,9 +3,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from datetime import datetime, timezone
 from typing import Literal
-import os
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 
 app = FastAPI(
     title="Cloud Platform API",
@@ -40,16 +39,11 @@ def health():
 
 @app.get("/v1/status", tags=["system"])
 def status():
-    provider_configured = bool(os.getenv("CLOUD_PROVIDER_ADAPTER"))
     return {
         "control_plane": "operational",
-        "compute_provisioning": "available" if provider_configured else "not_configured",
-        "provider_adapter_configured": provider_configured,
-        "message": (
-            "A provider adapter is configured; verify its credentials and permissions before provisioning."
-            if provider_configured
-            else "No real infrastructure provider is connected. No virtual machines can be created yet."
-        ),
+        "compute_provisioning": "not_configured",
+        "provider_adapter_configured": False,
+        "message": "No real infrastructure provider has been connected and validated. No virtual machines can be created yet.",
     }
 
 @app.get("/v1/capabilities", response_model=list[Capability], tags=["system"])
