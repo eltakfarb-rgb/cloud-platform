@@ -1,12 +1,12 @@
 # Cloud Platform
 
-An independent multi-cloud infrastructure control-plane project. This repository is separate from HUBLY.
+An independent multi-cloud infrastructure control plane. This repository is separate from HUBLY.
 
 ## Current status
 
-This first deployable foundation provides a FastAPI control-plane shell, health checks, API documentation, and explicit capability reporting.
+The API provides health and capability reporting, PostgreSQL-backed tenant/project management, and Neon Managed Auth JWT verification. Tenant endpoints require a valid Bearer token and enforce organization membership before reading or changing project data.
 
-**Important:** compute provisioning, customer billing, and real infrastructure are not enabled. The API does not create virtual machines. A real provider contract, credentials, adapter implementation, and operational controls are required before offering infrastructure to customers.
+**Important:** compute provisioning and customer billing are not enabled. The API does not create virtual machines. A real provider adapter, provider credentials held in a secret manager, an isolated worker, operational controls, and provider-side tests are required before offering infrastructure.
 
 ## Deploy
 
@@ -14,39 +14,38 @@ The repository is configured for Vercel's Python runtime.
 
 - Entry point: `app.py`
 - Dependencies: `requirements.txt`
-- Routing/build configuration: `vercel.json`
+- Database: Neon PostgreSQL, using server-side `CLOUD_DATABASE_URL`
+- Authentication: Neon Managed Auth, using server-side `CLOUD_NEON_AUTH_BASE_URL` and `CLOUD_NEON_AUTH_JWKS_URL`
 
-Connect this repository to the dedicated Cloud Platform Vercel team and deploy the production branch.
-
-## Endpoints
+## API
 
 - `GET /` service information
 - `GET /health` health check
 - `GET /docs` interactive OpenAPI documentation
-- `GET /v1/status` control-plane and provider status
+- `GET /v1/status` control-plane, database, and auth configuration status
 - `GET /v1/capabilities` enabled and unavailable capabilities
+- `GET /v1/auth/me` current verified token identity (Bearer token required)
+- `GET /v1/organizations` list organizations for the authenticated user
+- `POST /v1/organizations` create an organization; creator becomes owner
+- `GET /v1/organizations/{organization_id}/projects` list projects after membership check
+- `POST /v1/organizations/{organization_id}/projects` create a project for owner/admin/developer roles
 - `GET /v1/providers` verified provider integrations (empty initially)
 - `GET /v1/compute/availability` returns HTTP 503 until a real provider is configured
 
-## Database foundation
+## Tenant security
 
-- PostgreSQL schema: `migrations/001_control_plane.sql`
-- Design notes: `docs/CONTROL_PLANE.md`
-- Includes organization memberships, projects, provider connection metadata, cloud resources, durable provisioning jobs, usage events, audit events, and idempotency records.
-- Provider credentials are not stored in the database schema; only an opaque secret-manager reference is supported.
-- The migration has been committed but has **not** been applied because no PostgreSQL database is connected yet.
+- Every tenant endpoint requires an EdDSA JWT verified against the configured Neon Auth JWKS and exact issuer.
+- No user identity is accepted from request-body fields or arbitrary headers.
+- Every organization/project query is scoped to the JWT subject's active membership.
+- Project writes require owner, admin, or developer role.
+- Cross-organization project/resource references remain constrained by composite foreign keys.
+- Organization and project creation write audit events in the same database transaction.
+- Raw tokens, database credentials, and provider secrets are never returned by the API.
 
-## Architecture direction
+## Infrastructure boundary
 
-1. API/control plane
-2. PostgreSQL for durable tenancy, resource and operation state
-3. Durable queue and separate worker service
-4. Provider adapters with explicit capability contracts
-5. Metering, audit trail and billing ledger
-6. Authentication, authorization, quotas and abuse controls
+Vercel hosts the request/response API. A separate durable worker is still required for long-running provider operations. Compute provisioning, payment collection, and customer billing stay disabled until a real provider and billing design are connected and tested.
 
-Vercel is suitable for the dashboard and request/response API layer, not a permanently running provisioning worker. The worker will be deployed separately on an appropriate host.
+## Database
 
-## Security
-
-Never commit provider credentials, database passwords, signing keys, or API tokens. Configure secrets through the hosting provider's encrypted environment-variable interface.
+The initial metadata migration is `migrations/001_control_plane.sql`. It has been applied to the dedicated Neon `neon-apricot-basket` project and the nine control-plane tables were verified on the production branch.
