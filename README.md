@@ -49,3 +49,15 @@ Vercel hosts the request/response API. A separate durable worker is still requir
 ## Database
 
 The initial metadata migration is `migrations/001_control_plane.sql`. It has been applied to the dedicated Neon `neon-apricot-basket` project and the nine control-plane tables were verified on the production branch.
+
+## Durable worker queue primitives
+
+The `worker.queue` module provides PostgreSQL-backed queue coordination for a separately hosted worker process:
+
+- Atomic job claims using row locks and `SKIP LOCKED`
+- Time-bounded worker leases and lease heartbeats
+- Safe completion/failure transitions restricted to the current lease owner
+- Exponential retry scheduling with a one-hour cap
+- Terminal failure of jobs whose final worker lease expires
+
+These are queue primitives, not a running worker service. They do not call cloud providers or provision virtual machines. A separately hosted process, a real provider adapter, provider credentials in a secret manager, and integration tests are still required before compute can be enabled.
