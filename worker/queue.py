@@ -61,7 +61,9 @@ def claim_next_job(
                  WHERE status = 'running'
                    AND lease_expires_at <= now()
                    AND attempts >= max_attempts
-                """
+                   AND operation = ANY(%s)
+                """,
+                (operations,),
             )
             cursor.execute(
                 """
@@ -170,7 +172,7 @@ def fail_job(
                    SET status = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'retrying' END,
                        available_at = CASE
                            WHEN attempts >= max_attempts THEN available_at
-                           ELSE now() + make_interval(secs => LEAST(3600, (5 * power(2, GREATEST(attempts - 1, 0)))::integer))
+                           ELSE now() + make_interval(secs => LEAST(3600, (5 * power(2, LEAST(GREATEST(attempts - 1, 0), 10)))::integer))
                        END,
                        finished_at = CASE WHEN attempts >= max_attempts THEN now() ELSE NULL END,
                        error_code = %s,
