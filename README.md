@@ -28,6 +28,14 @@ Connect this repository to the dedicated Cloud Platform Vercel team and deploy t
 - `GET /v1/providers` verified provider integrations (empty initially)
 - `GET /v1/compute/availability` returns HTTP 503 until a real provider is configured
 
+## Database foundation
+
+- PostgreSQL schema: `migrations/001_control_plane.sql`
+- Design notes: `docs/CONTROL_PLANE.md`
+- Includes organization memberships, projects, provider connection metadata, cloud resources, durable provisioning jobs, usage events, audit events, and idempotency records.
+- Provider credentials are not stored in the database schema; only an opaque secret-manager reference is supported.
+- The migration has been committed but has **not** been applied because no PostgreSQL database is connected yet.
+
 ## Architecture direction
 
 1. API/control plane
