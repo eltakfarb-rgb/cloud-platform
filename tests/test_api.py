@@ -51,8 +51,14 @@ def test_database_accepts_neon_integration_variable(monkeypatch):
     assert "postgresql://" not in response.text
 
 
-def test_organization_routes_require_bearer_token():
-    assert client.get("/v1/organizations").status_code == 503 or client.get("/v1/organizations").status_code == 401
+def test_organization_routes_do_not_accept_anonymous_requests(monkeypatch):
+    monkeypatch.delenv("NEON_AUTH_JWKS_URL", raising=False)
+    monkeypatch.delenv("CLOUD_NEON_AUTH_JWKS_URL", raising=False)
+    monkeypatch.delenv("NEON_AUTH_BASE_URL", raising=False)
+    monkeypatch.delenv("CLOUD_NEON_AUTH_BASE_URL", raising=False)
+    response = client.get("/v1/organizations")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "AUTH_NOT_CONFIGURED"
 
 
 def test_auth_rejects_missing_token_when_configured(monkeypatch):
