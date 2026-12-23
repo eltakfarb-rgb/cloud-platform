@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 from uuid import UUID
 import re
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, status as http_status
+from fastapi import Depends, FastAPI, HTTPException, Query, status as http_status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Json
@@ -224,6 +224,94 @@ def create_project(organization_id: UUID, payload: ProjectCreate, principal: dic
         return project
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail={"code": "PROJECT_SLUG_ALREADY_EXISTS", "message": "A project with this slug already exists in this organization."})
+    except HTTPException:
+        raise
+    except Exception:
+        raise _database_unavailable()
+
+
+@app.get("/v1/organizations/{organization_id}/provisioning-jobs", tags=["operations"])
+def list_provisioning_jobs(
+    organization_id: UUID,
+    job_status: Optional[Literal["queued", "running", "succeeded", "failed", "cancelled", "retrying"]] = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: dict[str, Any] = Depends(current_principal),
+):
+    subject = _principal_subject(principal)
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                _require_membership(cursor, organization_id, subject)
+                filters = ["organization_id = %s"]
+                params: list[Any] = [organization_id]
+                if job_status:
+                    filters.append("status = %s")
+                    params.append(job_status)
+                params.extend([limit, offset])
+                query = (
+                    "SELECT id, project_id, resource_id, operation, status, attempts, "
+                    "max_attempts, available_at, started_at, finished_at, error_code, created_at "
+                    "FROM provisioning_jobs WHERE " + " AND ".join(filters) +
+                    " ORDER BY created_at DESC LIMIT %s OFFSET %s"
+                )
+                cursor.execute(query, tuple(params))
+                return {"items": cursor.fetchall(), "limit": limit, "offset": offset}
+    except HTTPException:
+        raise
+    except Exception:
+        raise _database_unavailable()
+
+
+@app.get("/v1/organizations/{organization_id}/audit-events", tags=["operations"])
+def list_audit_events(
+    organization_id: UUID,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    principal: dict[str, Any] = Depends(current_principal),
+):
+    subject = _principal_subject(principal)
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                _require_membership(cursor, organization_id, subject)
+                cursor.execute(
+                    """SELECT id, actor_subject, action, target_type, target_id,
+                              request_id, metadata, created_at
+                       FROM audit_events
+                       WHERE organization_id = %s
+                       ORDER BY created_at DESC
+                       LIMIT %s OFFSET %s""",
+                    (organization_id, limit, offset),
+                )
+                return {"items": cursor.fetchall(), "limit": limit, "offset": offset}
+    except HTTPException:
+        raise
+    except Exception:
+        raise _database_unavailable()
+
+
+@app.get("/v1/projects/{project_id}/resources", tags=["resources"])
+def list_project_resources(project_id: UUID, principal: dict[str, Any] = Depends(current_principal)):
+    subject = _principal_subject(principal)
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT organization_id FROM projects WHERE id = %s", (project_id,))
+                project = cursor.fetchone()
+                if not project:
+                    raise HTTPException(status_code=404, detail={"code": "PROJECT_NOT_FOUND", "message": "Project not found."})
+                _require_membership(cursor, project["organization_id"], subject)
+                cursor.execute(
+                    """SELECT id, project_id, provider_connection_id, provider_resource_id,
+                              resource_type, name, region, plan_code, lifecycle_state,
+                              configuration, created_at, updated_at
+                       FROM cloud_resources
+                       WHERE project_id = %s
+                       ORDER BY created_at DESC""",
+                    (project_id,),
+                )
+                return {"items": cursor.fetchall()}
     except HTTPException:
         raise
     except Exception:
