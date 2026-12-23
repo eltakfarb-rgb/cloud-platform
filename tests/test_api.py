@@ -77,3 +77,21 @@ def test_auth_not_configured_is_explicit(monkeypatch):
     response = client.get("/v1/auth/me")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "AUTH_NOT_CONFIGURED"
+
+
+def test_operations_routes_are_registered():
+    paths = app.openapi()["paths"]
+    assert "/v1/organizations/{organization_id}/provisioning-jobs" in paths
+    assert "/v1/organizations/{organization_id}/audit-events" in paths
+    assert "/v1/projects/{project_id}/resources" in paths
+
+
+def test_operations_routes_require_authentication(monkeypatch):
+    monkeypatch.delenv("NEON_AUTH_JWKS_URL", raising=False)
+    monkeypatch.delenv("CLOUD_NEON_AUTH_JWKS_URL", raising=False)
+    monkeypatch.delenv("NEON_AUTH_BASE_URL", raising=False)
+    monkeypatch.delenv("CLOUD_NEON_AUTH_BASE_URL", raising=False)
+    organization_id = "00000000-0000-0000-0000-000000000001"
+    response = client.get(f"/v1/organizations/{organization_id}/audit-events")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "AUTH_NOT_CONFIGURED"
