@@ -11,10 +11,12 @@ def test_health():
     assert response.json()["status"] == "healthy"
 
 
-def test_root():
+def test_root_serves_dashboard():
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json()["service"] == "Cloud Platform"
+    assert "text/html" in response.headers["content-type"]
+    assert "CLOUD CONTROL CENTER" in response.text
+    assert 'id="cp"' in response.text
 
 
 def test_compute_is_not_falsely_advertised_as_available():
