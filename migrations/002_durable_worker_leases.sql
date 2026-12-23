@@ -1,4 +1,3 @@
--- Durable worker leasing and retry metadata. Additive migration; no provider calls are made.
 ALTER TABLE provisioning_jobs
     ADD COLUMN IF NOT EXISTS max_attempts INTEGER NOT NULL DEFAULT 8,
     ADD COLUMN IF NOT EXISTS claimed_by TEXT,
