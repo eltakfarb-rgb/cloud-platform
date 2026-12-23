@@ -139,7 +139,7 @@ let authClient=null, accessToken=null, selectedOrg=null, selectedProject=null;
 const api=async(path,options={})=>{const headers=Object.assign({"Content-Type":"application/json"},options.headers||{});if(accessToken)headers.Authorization="Bearer "+accessToken;const response=await fetch(path,Object.assign({},options,{headers}));let body={};try{body=await response.json()}catch(e){}if(!response.ok)throw new Error((body.detail&&body.detail.message)||body.message||body.code||("Request failed: "+response.status));return body};
 const esc=s=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const notice=(id,msg)=>{$(id).textContent=msg};
-async function refreshToken(){const result=await authClient.token();if(result.error||!result.data?.token)throw new Error("Could not obtain a verified access token.");accessToken=result.data.token}
+async function refreshToken(){const token=await authClient.getJWTToken();if(!token)throw new Error("No authenticated access token is available. Please sign in again.");accessToken=token}
 async function loadWorkspace(){
  await refreshToken();const me=await api("/v1/auth/me");$("authForms").style.display="none";$("signedIn").style.display="block";$("newOrgBtn").style.display="inline-block";$("sessionState").textContent="Authenticated";$("userEmail").textContent=me.email||"Signed in";const orgs=await api("/v1/organizations");renderOrgs(orgs.items||[]);
 }
@@ -313,6 +313,60 @@ def create_project(organization_id: UUID, payload: ProjectCreate, principal: dic
         return project
     except psycopg.errors.UniqueViolation:
         raise HTTPException(status_code=409, detail={"code": "PROJECT_SLUG_ALREADY_EXISTS", "message": "A project with this slug already exists in this organization."})
+    except HTTPException:
+        raise
+    except Exception:
+        raise _database_unavailable()
+
+
+@app.get("/v1/organizations/{organization_id}/providers", tags=["providers"])
+def list_organization_providers(
+    organization_id: UUID,
+    principal: dict[str, Any] = Depends(current_principal),
+):
+    subject = _principal_subject(principal)
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                _require_membership(cursor, organization_id, subject)
+                cursor.execute(
+                    """SELECT id, provider_code, display_name, status, capabilities,
+                              validated_at, created_at
+                       FROM provider_connections
+                       WHERE organization_id = %s
+                       ORDER BY created_at DESC""",
+                    (organization_id,),
+                )
+                return {"items": cursor.fetchall()}
+    except HTTPException:
+        raise
+    except Exception:
+        raise _database_unavailable()
+
+
+@app.get("/v1/organizations/{organization_id}/usage", tags=["usage"])
+def organization_usage(
+    organization_id: UUID,
+    days: int = Query(default=30, ge=1, le=365),
+    principal: dict[str, Any] = Depends(current_principal),
+):
+    subject = _principal_subject(principal)
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                _require_membership(cursor, organization_id, subject)
+                cursor.execute(
+                    """SELECT metric, unit, SUM(quantity) AS quantity,
+                              COUNT(*) AS event_count,
+                              MAX(observed_at) AS last_observed_at
+                       FROM usage_events
+                       WHERE organization_id = %s
+                         AND observed_at >= now() - (%s * interval '1 day')
+                       GROUP BY metric, unit
+                       ORDER BY metric, unit""",
+                    (organization_id, days),
+                )
+                return {"items": cursor.fetchall(), "window_days": days, "source": "usage_events"}
     except HTTPException:
         raise
     except Exception:
