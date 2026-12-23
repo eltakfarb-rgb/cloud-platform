@@ -61,3 +61,15 @@ The `worker.queue` module provides PostgreSQL-backed queue coordination for a se
 - Terminal failure of jobs whose final worker lease expires
 
 These are queue primitives, not a running worker service. They do not call cloud providers or provision virtual machines. A separately hosted process, a real provider adapter, provider credentials in a secret manager, and integration tests are still required before compute can be enabled.
+
+
+## Standalone worker runtime
+
+A separate container entrypoint is provided in `Dockerfile.worker` and
+`worker.main`. It is designed for a long-running container host, not a Vercel
+Function. See [Worker operations](docs/WORKER_OPERATIONS.md).
+
+The default handler registry is intentionally empty. The process therefore
+stays idle and cannot consume jobs until a real provider adapter is reviewed,
+tested, and explicitly registered. No provider is currently connected and no
+virtual machines are provisioned.
