@@ -7,7 +7,7 @@ from psycopg.rows import dict_row
 
 
 def check_database() -> dict[str, Any]:
-    dsn = os.getenv("DATABASE_URL")
+    dsn = os.getenv("DATABASE_URL") or os.getenv("CLOUD_DATABASE_URL")
     if not dsn:
         return {"configured": False, "reachable": False, "state": "not_configured",
                 "message": "A PostgreSQL connection has not been attached to this deployment."}
