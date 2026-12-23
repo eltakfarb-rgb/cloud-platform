@@ -30,9 +30,21 @@ def _retry_delay_seconds(attempts: int) -> int:
     return min(3600, 5 * (2 ** min(attempts - 1, 10)))
 
 
-def claim_next_job(worker_id: str, lease_seconds: int = 90) -> dict[str, Any] | None:
-    """Atomically claim one eligible job, skipping rows locked by other workers."""
+def claim_next_job(
+    worker_id: str,
+    lease_seconds: int = 90,
+    operations: list[str] | None = None,
+) -> dict[str, Any] | None:
+    """Atomically claim one supported job, skipping rows locked by other workers.
+
+    An empty operation allowlist intentionally claims nothing. This prevents a
+    worker without a real provider handler from consuming customer jobs.
+    """
     _validate_worker(worker_id, lease_seconds)
+    if not operations:
+        return None
+    if any(not isinstance(op, str) or not op or len(op) > 100 for op in operations):
+        raise ValueError("operations must contain non-empty operation names up to 100 characters")
     with get_connection() as connection:
         with connection.cursor() as cursor:
             # Exhausted jobs whose final lease expired must become terminal.
@@ -61,6 +73,7 @@ def claim_next_job(worker_id: str, lease_seconds: int = 90) -> dict[str, Any] | 
                          OR (status = 'running' AND lease_expires_at <= now())
                      )
                        AND attempts < max_attempts
+                       AND operation = ANY(%s)
                      ORDER BY available_at ASC, created_at ASC
                      FOR UPDATE SKIP LOCKED
                      LIMIT 1
@@ -80,7 +93,7 @@ def claim_next_job(worker_id: str, lease_seconds: int = 90) -> dict[str, Any] | 
                           job.operation, job.request_payload, job.attempts,
                           job.max_attempts, job.claimed_by, job.lease_expires_at
                 """,
-                (worker_id.strip(), lease_seconds),
+                (worker_id.strip(), lease_seconds, operations),
             )
             return cursor.fetchone()
 
