@@ -97,3 +97,15 @@ def test_operations_routes_require_authentication(monkeypatch):
     response = client.get(f"/v1/organizations/{organization_id}/audit-events")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "AUTH_NOT_CONFIGURED"
+
+
+def test_auth_config_exposes_only_public_browser_url(monkeypatch):
+    monkeypatch.delenv("VITE_NEON_AUTH_URL", raising=False)
+    monkeypatch.setenv("CLOUD_VITE_NEON_AUTH_URL", "https://auth.example.invalid/neondb")
+    response = client.get("/v1/auth/config")
+    assert response.status_code == 200
+    assert response.json() == {
+        "configured": True,
+        "auth_url": "https://auth.example.invalid/neondb",
+    }
+    assert "secret" not in response.text
