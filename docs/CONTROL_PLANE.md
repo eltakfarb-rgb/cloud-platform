@@ -84,3 +84,20 @@ never exposed by that endpoint.
 Compute creation remains unavailable until a real provider adapter and worker
 are integrated. The workspace displays only database-backed resources and
 operations; empty states are not simulated records.
+
+
+## Provider inventory and usage reporting
+
+Authenticated organization endpoints expose only registered provider connection
+metadata and aggregated usage events:
+
+- `GET /v1/organizations/{organization_id}/providers` returns connection IDs,
+  provider codes, display names, status, declared capabilities and validation time.
+  Secret references and credentials are intentionally excluded.
+- `GET /v1/organizations/{organization_id}/usage?days=30` aggregates actual
+  `usage_events` by metric and unit for a bounded time window.
+
+Both endpoints enforce active organization membership. The dashboard uses these
+endpoints for provider inventory and usage summaries; empty states mean no
+corresponding database records exist. Neon Auth access tokens are obtained using
+the supported `getJWTToken()` API.
