@@ -48,3 +48,23 @@ Never store provider API keys or passwords in these tables, source control, logs
 ## Current truth
 
 Tenant and project management is implemented in the API but requires a valid Neon Auth Bearer token at runtime. Compute provisioning and billing remain disabled until real provider and billing integrations are implemented and tested.
+
+
+## Operations visibility and worker contract
+
+- Organization members can inspect their provisioning job history through
+  `GET /v1/organizations/{id}/provisioning-jobs`, with optional status filtering
+  and bounded pagination.
+- Organization members can inspect immutable audit history through
+  `GET /v1/organizations/{id}/audit-events`.
+- Project resources can be listed through `GET /v1/projects/{id}/resources`;
+  project-to-organization ownership is resolved server-side before membership is checked.
+- Migration `002_durable_worker_leases.sql` adds bounded retry metadata,
+  worker ownership, lease expiry, heartbeat timestamps, and queue indexes.
+- A future worker must claim jobs transactionally (for example with
+  `FOR UPDATE SKIP LOCKED`), set a finite lease, heartbeat while processing,
+  and safely reclaim expired leases. Provider calls must use idempotent operation
+  identifiers and must never run inside the Vercel request lifecycle.
+
+These changes provide queue metadata and visibility only. No worker is deployed,
+no provider credentials are stored, and no infrastructure is provisioned.
