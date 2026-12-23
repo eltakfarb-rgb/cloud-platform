@@ -4,9 +4,10 @@ from uuid import UUID
 import re
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, status as http_status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from psycopg.types.json import Json
 
 from auth import current_principal
 from db import check_database, get_connection
@@ -151,7 +152,7 @@ def list_organizations(principal: dict[str, Any] = Depends(current_principal)):
         raise _database_unavailable()
 
 
-@app.post("/v1/organizations", status_code=status.HTTP_201_CREATED, tags=["organizations"])
+@app.post("/v1/organizations", status_code=http_status.HTTP_201_CREATED, tags=["organizations"])
 def create_organization(payload: OrganizationCreate, principal: dict[str, Any] = Depends(current_principal)):
     subject = _principal_subject(principal)
     try:
@@ -172,7 +173,7 @@ def create_organization(payload: OrganizationCreate, principal: dict[str, Any] =
                 cursor.execute(
                     """INSERT INTO audit_events (organization_id, actor_subject, action, target_type, target_id, metadata)
                        VALUES (%s, %s, 'organization.created', 'organization', %s, %s)""",
-                    (organization["id"], subject, organization["id"], psycopg.types.json.Json({"slug": payload.slug})),
+                    (organization["id"], subject, organization["id"], Json({"slug": payload.slug})),
                 )
         return {**organization, "role": "owner"}
     except psycopg.errors.UniqueViolation:
