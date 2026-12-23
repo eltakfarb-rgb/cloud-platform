@@ -95,7 +95,7 @@ def claim_next_job(
                           job.operation, job.request_payload, job.attempts,
                           job.max_attempts, job.claimed_by, job.lease_expires_at
                 """,
-                (worker_id.strip(), lease_seconds, operations),
+                (operations, worker_id.strip(), lease_seconds),
             )
             return cursor.fetchone()
 
