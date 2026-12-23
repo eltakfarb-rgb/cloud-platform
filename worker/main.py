@@ -40,9 +40,15 @@ def _positive_int(name: str, default: int, minimum: int, maximum: int) -> int:
     return value
 
 
-def _heartbeat_loop(job_id: Any, worker_id: str, lease_seconds: int, lost: threading.Event) -> None:
+def _heartbeat_loop(
+    job_id: Any,
+    worker_id: str,
+    lease_seconds: int,
+    lost: threading.Event,
+    job_done: threading.Event,
+) -> None:
     interval = max(5, lease_seconds // 3)
-    while not STOP.wait(interval):
+    while not STOP.is_set() and not job_done.wait(interval):
         try:
             heartbeat_job(job_id, worker_id, lease_seconds)
         except JobLeaseLost:
@@ -76,9 +82,10 @@ def run_once(worker_id: str, lease_seconds: int) -> bool:
         return True
 
     lease_lost = threading.Event()
+    job_done = threading.Event()
     heartbeat = threading.Thread(
         target=_heartbeat_loop,
-        args=(job_id, worker_id, lease_seconds, lease_lost),
+        args=(job_id, worker_id, lease_seconds, lease_lost, job_done),
         daemon=True,
     )
     heartbeat.start()
@@ -91,15 +98,15 @@ def run_once(worker_id: str, lease_seconds: int) -> bool:
     except JobLeaseLost:
         logger.warning("Skipped completion because the worker no longer owns the job")
     except Exception as exc:
-        logger.exception("Provider operation failed")
+        logger.error("Provider operation failed for operation=%s (%s)", operation, type(exc).__name__)
         if not lease_lost.is_set():
             try:
-                fail_job(job_id, worker_id, "PROVIDER_OPERATION_FAILED", str(exc)[:2000])
+                fail_job(job_id, worker_id, "PROVIDER_OPERATION_FAILED", "Provider operation failed; inspect redacted worker diagnostics")
             except JobLeaseLost:
                 logger.warning("Skipped failure update because the worker lease was lost")
     finally:
-        STOP.set() if False else None
-        # Heartbeat thread exits on its next interval or process shutdown.
+        job_done.set()
+        heartbeat.join(timeout=2)
     return True
 
 
