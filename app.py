@@ -152,7 +152,7 @@ def list_organizations(principal: dict[str, Any] = Depends(current_principal)):
         raise _database_unavailable()
 
 
-@app.post("/v1/organizations", status_code=http_status.HTTP_201_CREATED, tags=["organizations"])
+@app.post("/v1/organizations", status_code=http_http_status.HTTP_201_CREATED, tags=["organizations"])
 def create_organization(payload: OrganizationCreate, principal: dict[str, Any] = Depends(current_principal)):
     subject = _principal_subject(principal)
     try:
@@ -202,7 +202,7 @@ def list_projects(organization_id: UUID, principal: dict[str, Any] = Depends(cur
         raise _database_unavailable()
 
 
-@app.post("/v1/organizations/{organization_id}/projects", status_code=status.HTTP_201_CREATED, tags=["projects"])
+@app.post("/v1/organizations/{organization_id}/projects", status_code=http_status.HTTP_201_CREATED, tags=["projects"])
 def create_project(organization_id: UUID, payload: ProjectCreate, principal: dict[str, Any] = Depends(current_principal)):
     subject = _principal_subject(principal)
     try:
