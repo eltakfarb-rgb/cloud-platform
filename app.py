@@ -127,6 +127,13 @@ def _auth_configuration_present() -> bool:
     )
 
 
+@app.get("/v1/auth/config", tags=["authentication"])
+def auth_config():
+    import os
+    auth_url = os.getenv("VITE_NEON_AUTH_URL") or os.getenv("CLOUD_VITE_NEON_AUTH_URL")
+    return {"configured": bool(auth_url), "auth_url": auth_url}
+
+
 @app.get("/v1/auth/me", tags=["authentication"])
 def auth_me(principal: dict[str, Any] = Depends(current_principal)):
     return {
