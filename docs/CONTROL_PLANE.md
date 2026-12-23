@@ -68,3 +68,19 @@ Tenant and project management is implemented in the API but requires a valid Neo
 
 These changes provide queue metadata and visibility only. No worker is deployed,
 no provider credentials are stored, and no infrastructure is provisioned.
+
+
+## Authenticated workspace UI
+
+The root dashboard includes a Neon Managed Auth browser client and an authenticated
+workspace panel. It supports email sign-in/sign-up, session restoration, sign-out,
+organization listing/creation, project listing/creation, and read-only views of
+project resources, provisioning jobs, and audit events. The browser obtains a
+short-lived access token through the official `@neon/auth` client and keeps the
+API token in memory only; it is not written to local storage. The public Auth
+base URL is served by `GET /v1/auth/config`; signing keys and credentials are
+never exposed by that endpoint.
+
+Compute creation remains unavailable until a real provider adapter and worker
+are integrated. The workspace displays only database-backed resources and
+operations; empty states are not simulated records.
